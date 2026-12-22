@@ -6,12 +6,15 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     Index,
+    Integer,
+    JSON,
     String,
     Text,
     Uuid,
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -37,6 +40,26 @@ class Application(Base):
             "('draft', 'applied', 'interview', "
             "'offer', 'rejected', 'withdrawn')",
             name="ck_applications_application_status",
+        ),
+
+        # AI status validation
+        CheckConstraint(
+            "ai_status IN "
+            "('pending', 'processing', 'completed', 'failed')",
+            name="ck_applications_ai_status",
+        ),
+
+        # Email status validation
+        CheckConstraint(
+            "email_status IN "
+            "('not_sent', 'queued', 'sent', 'failed')",
+            name="ck_applications_email_status",
+        ),
+
+        # Fit score range validation
+        CheckConstraint(
+            "fit_score IS NULL OR (fit_score >= 0 AND fit_score <= 100)",
+            name="ck_applications_fit_score_range",
         ),
 
         # Database indexes
@@ -121,6 +144,55 @@ class Application(Base):
         nullable=False,
         default="draft",
         server_default=text("'draft'"),
+    )
+
+    # AI analysis & outreach results
+    fit_score: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+
+    ai_analysis: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    strengths: Mapped[list[str]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        nullable=False,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+    )
+
+    missing_skills: Mapped[list[str]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        nullable=False,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+    )
+
+    cover_letter: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    ai_status: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="pending",
+        server_default=text("'pending'"),
+    )
+
+    email_status: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="not_sent",
+        server_default=text("'not_sent'"),
+    )
+
+    report_storage_path: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True,
     )
 
     # Created timestamp
