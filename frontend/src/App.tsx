@@ -1,5 +1,12 @@
+import { ApplicationsProvider } from './contexts/ApplicationsContext';
+import { AppRoutes } from './routes/AppRoutes';
+
 export function App() {
-  return null;
+  return (
+    <ApplicationsProvider>
+      <AppRoutes />
+    </ApplicationsProvider>
+  );
 }
 
 export default App;
