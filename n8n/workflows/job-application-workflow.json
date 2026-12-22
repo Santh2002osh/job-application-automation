@@ -1,1 +1,1026 @@
-{}
+{
+  "name": "Job Application Autopilot",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Job Application Autopilot",
+        "formDescription": "Submit your resume and job details to receive an AI-powered job fit score and a personalized cover letter automatically.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Applicant Name",
+              "fieldName": "applicant_name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Applicant Email",
+              "fieldType": "email",
+              "fieldName": "applicant_email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Company Name",
+              "fieldName": "company_name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Job Title",
+              "fieldName": "job_title",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Job Description",
+              "fieldType": "textarea",
+              "fieldName": "job_description",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Upload Your Resume",
+              "fieldType": "file",
+              "fieldName": "resume",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "805ebc47-1959-42cc-b1ac-00340c07440e",
+      "name": "On form submission",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        -192,
+        -64
+      ],
+      "webhookId": "e1aeb40e-6367-4679-a0f4-bc18ef4e26cb"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "resume",
+        "options": {}
+      },
+      "id": "fef22e9b-d90c-442f-a90f-e92b58171a44",
+      "name": "Extract from File",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        96,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/interactions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=\n{{ JSON.stringify((() => {\n  // Select data from whichever trigger started this execution\n  const form = $(\"Webhook\").isExecuted\n    ? (\n        $(\"Webhook\").first().json.body ??\n        $(\"Webhook\").first().json\n      )\n    : $(\"On form submission\").first().json;\n\n  return {\n    model: \"gemini-3.8-flash\",\n    store: false,\n    input: [\n      \"You are an expert technical recruiter and career advisor.\",\n      \"Analyze the candidate resume against the job description.\",\n      \"\",\n      \"APPLICANT NAME:\",\n      String(form.applicant_name || \"\"),\n      \"\",\n      \"APPLICANT EMAIL:\",\n      String(form.applicant_email || \"\"),\n      \"\",\n      \"COMPANY NAME:\",\n      String(form.company_name || \"\"),\n      \"\",\n      \"JOB TITLE:\",\n      String(form.job_title || form.job_role || \"\"),\n      \"\",\n      \"JOB DESCRIPTION:\",\n      String(form.job_description || \"\"),\n      \"\",\n      \"RESUME TEXT:\",\n      String($json.text || \"\"),\n      \"\",\n      \"TASKS:\",\n      \"1. Calculate job fit score between 0 and 100.\",\n      \"2. Explain the score with evidence from the resume.\",\n      \"3. Identify relevant candidate strengths.\",\n      \"4. Identify missing skills and experience.\",\n      \"5. Generate a personalized professional cover letter.\",\n      \"\",\n      \"Return ONLY valid JSON with these keys:\",\n      \"{\",\n      '  \"fit_score\": 0,',\n      '  \"reasoning\": \"Detailed explanation\",',\n      '  \"strengths\": [\"strength 1\", \"strength 2\"],',\n      '  \"missing_skills\": [\"skill 1\", \"skill 2\"],',\n      '  \"cover_letter\": \"Complete personalized cover letter\"',\n      \"}\",\n      \"Fit score must be an integer between 0 and 100.\",\n      \"Never invent candidate qualifications or experience.\"\n    ].join(\"\\n\")\n  };\n})()) }}\n",
+        "options": {}
+      },
+      "id": "f0279c26-40ba-4f02-bccd-ca1151429dd6",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        320,
+        0
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "xZoBgAoEoFxWohD3",
+          "name": "Header Auth account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ ($('Webhook').isExecuted ? ($('Webhook').first().json.body ?? $('Webhook').first().json) : $('On form submission').first().json).applicant_email }}",
+        "subject": "Your Job Application Analysis – Temporary Issue",
+        "emailType": "text",
+        "message": "=\n{{\n  \"Hi \" +\n  ($('Webhook').isExecuted ? ($('Webhook').first().json.body ?? $('Webhook').first().json) : $('On form submission').first().json).applicant_name +\n  \",\\n\\n\" +\n  \"Thank you for using Job Application Autopilot.\\n\\n\" +\n  \"We have successfully received your job application for \" +\n  (($('Webhook').isExecuted ? ($('Webhook').first().json.body ?? $('Webhook').first().json) : $('On form submission').first().json).job_title ?? ($('Webhook').isExecuted ? ($('Webhook').first().json.body ?? $('Webhook').first().json) : $('On form submission').first().json).job_role) +\n  \" at \" +\n  ($('Webhook').isExecuted ? ($('Webhook').first().json.body ?? $('Webhook').first().json) : $('On form submission').first().json).company_name +\n  \".\\n\\n\" +\n  \"However, our AI analysis service is temporarily unavailable. \" +\n  \"We could not generate your job fit score or personalized cover letter at this time.\\n\\n\" +\n  \"Your application details have been received. \" +\n  \"Please try submitting your application again later.\\n\\n\" +\n  \"We apologize for the inconvenience.\\n\\n\" +\n  \"Best regards,\\n\" +\n  \"Job Application Autopilot\"\n}}\n",
+        "options": {}
+      },
+      "id": "eb6c5686-69fb-4f24-aa42-eb6faa3ddcbf",
+      "name": "Send a message1",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.3,
+      "position": [
+        544,
+        272
+      ],
+      "webhookId": "b5630b7d-f1a9-4438-9e9b-acae5fafdd15",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "L9JbYYJoESP6PG6r",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1FFTPNpNlV66oZ4t-pqLuPJtl9ZhnUpIoIHQu6q2bL8A",
+          "mode": "list",
+          "cachedResultName": "Job Application Autopilot",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1FFTPNpNlV66oZ4t-pqLuPJtl9ZhnUpIoIHQu6q2bL8A/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1FFTPNpNlV66oZ4t-pqLuPJtl9ZhnUpIoIHQu6q2bL8A/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "submitted_at": "={{ $now.toISO() }}",
+            "applicant_name": "={{ ($('Webhook').isExecuted ? ($('Webhook').first().json.body ?? $('Webhook').first().json) : $('On form submission').first().json).applicant_name }}",
+            "applicant_email": "={{ ($('Webhook').isExecuted ? ($('Webhook').first().json.body ?? $('Webhook').first().json) : $('On form submission').first().json).applicant_email }}",
+            "company_name": "={{ ($('Webhook').isExecuted ? ($('Webhook').first().json.body ?? $('Webhook').first().json) : $('On form submission').first().json).company_name }}",
+            "job_title": "={{ (($('Webhook').isExecuted ? ($('Webhook').first().json.body ?? $('Webhook').first().json) : $('On form submission').first().json).job_title ?? ($('Webhook').isExecuted ? ($('Webhook').first().json.body ?? $('Webhook').first().json) : $('On form submission').first().json).job_role) }}",
+            "job_description": "={{ ($('Webhook').isExecuted ? ($('Webhook').first().json.body ?? $('Webhook').first().json) : $('On form submission').first().json).job_description }}",
+            "reasoning": "={{ $('HTTP Request').first().json.error?.message || $('HTTP Request').first().json.message || 'Gemini API request failed' }}",
+            "ai_status": "failed",
+            "ai_model": "gemini-3.8-flash",
+            "email_status": "={{ $json.error ? 'failed' : 'sent' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "submitted_at",
+              "displayName": "submitted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "applicant_name",
+              "displayName": "applicant_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "applicant_email",
+              "displayName": "applicant_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company_name",
+              "displayName": "company_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "job_title",
+              "displayName": "job_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "job_description",
+              "displayName": "job_description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resume_file_name",
+              "displayName": "resume_file_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fit_score",
+              "displayName": "fit_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reasoning",
+              "displayName": "reasoning",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "strengths",
+              "displayName": "strengths",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "missing_skills",
+              "displayName": "missing_skills",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "cover_letter",
+              "displayName": "cover_letter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ai_status",
+              "displayName": "ai_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ai_model",
+              "displayName": "ai_model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email_status",
+              "displayName": "email_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "0831104b-3453-466d-82af-f11a44631af6",
+      "name": "Append row in sheet1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        896,
+        608
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "NnD5RQXFoDRJXKXL",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://nursing-outputs-rico-fisheries.trycloudflare.com/api/v1/applications/' + ($('Webhook').first().json.body?.application_id ?? $('Webhook').first().json.application_id) + '/n8n-callback' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-Secret",
+              "value": "ecffd741f69e8290e056cccd1067f4e7ac72aeddd2a91ba123f907d8abb6e987"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "ai_status",
+              "value": "failed"
+            },
+            {
+              "name": "gmail_sent",
+              "value": "={{ false }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "586ea281-ff97-4dec-a157-761237747648",
+      "name": "HTTP Request3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1456,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst response = $input.first().json;\n\n// Detect which trigger started this execution.\n// n8n supports checking whether a node executed using isExecuted.\nconst webhookStarted = $(\"Webhook\").isExecuted;\n\n// Get applicant details from the active trigger only.\nconst triggerData = webhookStarted\n  ? $(\"Webhook\").first().json\n  : $(\"On form submission\").first().json;\n\nconst form = webhookStarted\n  ? (triggerData.body ?? triggerData)\n  : triggerData;\n\n// Get the shared PDF extraction output.\nconst extracted = $(\"Extract from File\").first().json;\n\n// Find Gemini's actual model response.\nconst steps = response.steps || [];\n\nconst modelOutput = steps.find(\n  step => step.type === \"model_output\"\n);\n\nif (!modelOutput) {\n  throw new Error(\"Gemini model output was not found.\");\n}\n\n// Extract generated text.\nconst textPart = modelOutput.content?.find(\n  part => part.type === \"text\"\n);\n\nif (!textPart?.text) {\n  throw new Error(\"Gemini returned no text response.\");\n}\n\n// Remove optional Markdown JSON fences.\nconst cleanedText = textPart.text\n  .replace(/^```(?:json)?\\s*/i, \"\")\n  .replace(/\\s*```$/, \"\")\n  .trim();\n\n// Parse Gemini's JSON response.\nlet aiResult;\n\ntry {\n  aiResult = JSON.parse(cleanedText);\n} catch (error) {\n  throw new Error(\n    \"Could not parse Gemini JSON response: \" + error.message\n  );\n}\n\n// Validate fit score.\nconst score = Number(aiResult.fit_score);\n\nif (\n  !Number.isInteger(score) ||\n  score < 0 ||\n  score > 100\n) {\n  throw new Error(\"Invalid AI fit score. Expected integer 0-100.\");\n}\n\n// Get original resume filename.\nconst resumeFileName =\n  form.resume_file_name ||\n  (Array.isArray(form.resume)\n    ? form.resume[0]?.filename\n    : form.resume?.filename) ||\n  \"\";\n\n// Return clean structured output.\nreturn [\n  {\n    json: {\n      application_id: form.application_id || null,\n\n      applicant_name: form.applicant_name || \"\",\n      applicant_email: form.applicant_email || \"\",\n      company_name: form.company_name || \"\",\n      job_title: form.job_title || form.job_role || \"\",\n      job_description: form.job_description || \"\",\n\n      resume_file_name: resumeFileName,\n\n      fit_score: score,\n      reasoning: aiResult.reasoning || \"\",\n      strengths: aiResult.strengths || [],\n      missing_skills: aiResult.missing_skills || [],\n      cover_letter: aiResult.cover_letter || \"\",\n\n      ai_status: \"success\",\n      ai_model: response.model || \"gemini-3.8-flash\",\n      resume_text_extracted: Boolean(extracted.text)\n    }\n  }\n];\n"
+      },
+      "id": "25fd96d5-7a00-4210-9b73-abf0ab220ba3",
+      "name": "Code in JavaScript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        624,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1FFTPNpNlV66oZ4t-pqLuPJtl9ZhnUpIoIHQu6q2bL8A",
+          "mode": "list",
+          "cachedResultName": "Job Application Autopilot",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1FFTPNpNlV66oZ4t-pqLuPJtl9ZhnUpIoIHQu6q2bL8A/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1FFTPNpNlV66oZ4t-pqLuPJtl9ZhnUpIoIHQu6q2bL8A/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "submitted_at": "={{ $(\"Webhook\").isExecuted ? $now.toISO() : $(\"On form submission\").first().json.submittedAt }}",
+            "applicant_name": "={{ $json.applicant_name }}",
+            "applicant_email": "={{ $json.applicant_email }}",
+            "company_name": "={{ $json.company_name }}",
+            "job_title": "={{ $json.job_title }}",
+            "job_description": "={{ $json.job_description }}",
+            "resume_file_name": "={{ $json.resume_file_name }}",
+            "fit_score": "={{ $json.fit_score }}",
+            "reasoning": "={{ $json.reasoning }}",
+            "strengths": "={{ $json.strengths.join(\", \") }}",
+            "missing_skills": "={{ $json.missing_skills.join(\", \") }}",
+            "cover_letter": "={{ $json.cover_letter }}",
+            "ai_status": "={{ $json.ai_status }}",
+            "ai_model": "={{ $json.ai_model }}",
+            "email_status": "queued"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "submitted_at",
+              "displayName": "submitted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "applicant_name",
+              "displayName": "applicant_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "applicant_email",
+              "displayName": "applicant_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company_name",
+              "displayName": "company_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "job_title",
+              "displayName": "job_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "job_description",
+              "displayName": "job_description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resume_file_name",
+              "displayName": "resume_file_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fit_score",
+              "displayName": "fit_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reasoning",
+              "displayName": "reasoning",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "strengths",
+              "displayName": "strengths",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "missing_skills",
+              "displayName": "missing_skills",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "cover_letter",
+              "displayName": "cover_letter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ai_status",
+              "displayName": "ai_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ai_model",
+              "displayName": "ai_model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email_status",
+              "displayName": "email_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "434d5ab6-52f0-4946-9e57-b320bc013888",
+      "name": "Append row in sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1184,
+        384
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "NnD5RQXFoDRJXKXL",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "santhoshmurthy20@gmail.com",
+          "mode": "id"
+        },
+        "start": "={{ DateTime.fromISO($(\"Webhook\").isExecuted ? $now.toISO() : $(\"On form submission\").first().json.submittedAt, { zone: \"Asia/Kolkata\" }).plus({ days: 7 }).set({ hour: 9, minute: 0, second: 0, millisecond: 0 }).toISO() }}",
+        "end": "={{ DateTime.fromISO($(\"Webhook\").isExecuted ? $now.toISO() : $(\"On form submission\").first().json.submittedAt, { zone: \"Asia/Kolkata\" }).plus({ days: 7 }).set({ hour: 9, minute: 30, second: 0, millisecond: 0 }).toISO() }}",
+        "additionalFields": {
+          "description": "=\n{{\n  \"JOB APPLICATION FOLLOW-UP REMINDER\\n\\n\" +\n  \"Applicant: \" + $json.applicant_name + \"\\n\" +\n  \"Email: \" + $json.applicant_email + \"\\n\" +\n  \"Company: \" + $json.company_name + \"\\n\" +\n  \"Job Title: \" + $json.job_title + \"\\n\" +\n  \"AI Fit Score: \" + $json.fit_score + \"/100\\n\\n\" +\n  \"AI Analysis:\\n\" + $json.reasoning + \"\\n\\n\" +\n  \"Follow up with the company regarding your job application.\"\n}}\n",
+          "summary": "={{ \"Follow-up: \" + $json.job_title + \" at \" + $json.company_name }}"
+        }
+      },
+      "id": "55659bcb-5be4-4209-b807-04a200f8c0eb",
+      "name": "Create an event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        880,
+        336
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "mxMIZdKDSAjAJZlq",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "job-application-autopilot",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "b04070b9-2876-4e69-b97e-3766e0d7ed91",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        896,
+        48
+      ],
+      "webhookId": "57f16598-7cf0-46ab-8368-74e62f9b075a",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "w33b95kaxMPyXp3v",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.body.resume_download_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "resume"
+            }
+          }
+        }
+      },
+      "id": "c50bb7f8-4979-45c4-bf69-e36be4bb6efc",
+      "name": "HTTP Request1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1152,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "b519fa84-336c-46e4-8d35-51f952a6f532",
+      "name": "Merge",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        1488,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "550b20d0-f942-4b33-916d-53e84a3acda5",
+      "name": "Merge1",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        1776,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('Create file from text').first().json.id }}",
+          "mode": "id"
+        },
+        "options": {
+          "binaryPropertyName": "ai_report",
+          "googleFileConversion": {
+            "conversion": {
+              "docsToFormat": "application/pdf"
+            }
+          }
+        }
+      },
+      "id": "5d52c7a8-b7f4-417b-9e00-9cb507259fcb",
+      "name": "Download file",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1712,
+        -304
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "V7FMYFwvZaMKAoRq",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "createFromText",
+        "content": "=\n{{\n[\n'JOB APPLICATION AI REPORT',\n'================================',\n'',\n'APPLICANT DETAILS',\n'Applicant Name: ' + ($json.applicant_name || ''),\n'Email: ' + ($json.applicant_email || ''),\n'Company: ' + ($json.company_name || ''),\n'Job Title: ' + ($json.job_title || ''),\n'Resume: ' + ($json.resume_file_name || ''),\n'',\n'AI JOB FIT SCORE',\n($json.fit_score ?? 'N/A') + ' / 100',\n'',\n'AI ANALYSIS',\n$json.reasoning || 'Not available',\n'',\n'KEY STRENGTHS',\nArray.isArray($json.strengths)\n  ? '• ' + $json.strengths.join('\\n• ')\n  : ($json.strengths || 'Not available'),\n'',\n'MISSING SKILLS',\nArray.isArray($json.missing_skills)\n  ? '• ' + $json.missing_skills.join('\\n• ')\n  : ($json.missing_skills || 'Not available'),\n'',\n'PERSONALIZED COVER LETTER',\n$json.cover_letter || 'Not available',\n'',\n'================================',\n'Generated by Job Application Autopilot'\n].join('\\n')\n}}\n",
+        "name": "Job_Application_AI_Report",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "root",
+          "cachedResultName": "/ (Root folder)"
+        },
+        "options": {
+          "convertToGoogleDocument": true
+        }
+      },
+      "id": "6bc2f607-053f-4a5a-b334-8d485e589d00",
+      "name": "Create file from text",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1056,
+        -336
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "V7FMYFwvZaMKAoRq",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.applicant_email }}",
+        "subject": "=Your personalized cover letter - {{ $json.job_title }} at {{ $json.company_name }}",
+        "emailType": "text",
+        "message": "={{\n  \"Hi \" + $json.applicant_name + \",\\n\\n\" +\n  \"Your AI-powered job application analysis is ready!\\n\\n\" +\n  \"Company: \" + $json.company_name + \"\\n\" +\n  \"Job Title: \" + $json.job_title + \"\\n\" +\n  \"Job Fit Score: \" + $json.fit_score + \"/100\\n\\n\" +\n  \"Analysis:\\n\" + $json.reasoning + \"\\n\\n\" +\n  \"YOUR PERSONALIZED COVER LETTER\\n\\n\" +\n  $json.cover_letter + \"\\n\\n\" +\n  \"Best regards,\\nJob Application Autopilot\"\n}}",
+        "options": {
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "=resume"
+              },
+              {
+                "property": "ai_report"
+              }
+            ]
+          }
+        }
+      },
+      "id": "d39626ab-f0e8-4c70-951d-9e265e05a5b1",
+      "name": "Send a message",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.3,
+      "position": [
+        1616,
+        656
+      ],
+      "webhookId": "dae0bf81-1eef-4d04-bc70-dcab437abda4",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "L9JbYYJoESP6PG6r",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://nursing-outputs-rico-fisheries.trycloudflare.com/api/v1/applications/' + $('Code in JavaScript').first().json.application_id + '/n8n-callback' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-Secret",
+              "value": "ecffd741f69e8290e056cccd1067f4e7ac72aeddd2a91ba123f907d8abb6e987"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "fit_score",
+              "value": "={{ $('Code in JavaScript').first().json.fit_score }}"
+            },
+            {
+              "name": "ai_analysis",
+              "value": "={{ $('Code in JavaScript').first().json.reasoning }}"
+            },
+            {
+              "name": "strengths",
+              "value": "={{ $('Code in JavaScript').first().json.strengths }}"
+            },
+            {
+              "name": "missing_skills",
+              "value": "={{ $('Code in JavaScript').first().json.missing_skills }}"
+            },
+            {
+              "name": "cover_letter",
+              "value": "={{ $('Code in JavaScript').first().json.cover_letter }}"
+            },
+            {
+              "name": "ai_status",
+              "value": "=completed"
+            },
+            {
+              "name": "gmail_sent",
+              "value": "={{ true }}"
+            },
+            {
+              "name": "email_status",
+              "value": "=sent"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "35a775cd-06f4-4f37-aee6-0a479f968ce7",
+      "name": "HTTP Request2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1840,
+        656
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message1": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Create an event",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Create file from text",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create file from text": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "6317ef88-3e37-4ed7-841b-f447a1af0e94",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "df0a183cc714e06f33ad859fcb966234cdf1f1afc16b79a5fced2424cc508b4f"
+  },
+  "nodeGroups": [],
+  "id": "Cc10hVBgYuOzxVOU",
+  "tags": []
+}
